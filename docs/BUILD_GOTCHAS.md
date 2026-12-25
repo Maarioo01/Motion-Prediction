@@ -381,7 +381,8 @@ main [README](../README.md) for the "adding a repo" workflow these apply to.
   save_on_train_epoch_end=True)` that writes `checkpoints/last.ckpt` after every training
   epoch. Do not just add `save_last=True` to the monitored callback: that one only saves
   when validation runs (every 5 epochs), so `last.ckpt` would be from epoch 60 of 64, and a
-  1-epoch run saves nothing.
+  1-epoch run saves nothing. Since 2026-12-25 the same patch also adds `--resume_ckpt` (continue
+  an interrupted run from its `last.ckpt`), as HiVT (DAIR 0004) and V2INet (0004) already had.
 - **Training was 6–8× slower than it needs to be.** `models/agent_lane_subgraph.py` looks
   up three lane-attribute tables (2, 4 and 2 rows) with ~690,000 indices per batch via
   `self.X_embed[idx]`; its backward is PyTorch's generic sort-based indexing backward, which
@@ -529,6 +530,7 @@ service `v2inet-cu128`, which also reuses the `motion-prediction/v2x-graph:cu128
   as V2X-Graph 0004 / DAIR 0002. 0004 `train.py`: `--seed`, `last.ckpt` callback,
   `--default_root_dir`, `--resume_ckpt`, and it now passes `--check_val_every_n_epoch` (upstream
   parses it but validates every epoch). Note `--accelerator` defaults to `cpu`: pass `gpu`.
+  0005 is an option, not a fix: `--grad_checkpoint` (below).
 - **Layout**: it reads `<root>/<split>/*.csv` (the release's own layout, no `data/` level) and
   writes `<root>/<split>/v2x_processed/` next to the CSVs, so the read-only release needs a
   writable tree: `extras/prepare_tfd_layout.sh` (per-file symlinks for the car view, one
@@ -544,3 +546,47 @@ service `v2inet-cu128`, which also reuses the `motion-prediction/v2x-graph:cu128
   copied from an earlier source and differs from V2X-Graph's own 1.05 / 1.79 / 0.25).
 - **Like HiVT, use `--parallel True`**: identical outputs to the loop (checked with the same
   random weights), and the loop runs twice here (two views).
+- **The published batch (32) runs out of GPU memory: train with `--grad_checkpoint`
+  (patch 0005).** Seed 2022 crashed on the 5090 (32 GB) at epoch 20 of 64 (`CUDA out of
+  memory`, 30.65 GiB allocated). Each view's encoder processes the nodes of *both* views (only
+  the edges are per view), and the lane-actor edges are 73 % of every file, so memory follows
+  how crowded the scenes in a batch are. One training step on the 5090 (forward, loss,
+  backward; `/raid/scratch/v2inet_data/tests/mem_test.log`): random batches of 32 peak at
+  15.5–18.8 GiB; a batch with 8 of the 32 largest train scenarios plus 24 random ones needs
+  more than 31 GiB, and the loop mode needs exactly as much as `--parallel`. Patch 0005
+  adds `--grad_checkpoint`, activation checkpointing of the three encoders of each view
+  (recomputed in the backward pass): random batches 4.5–5.0 GiB, the 8-largest batch
+  15.1 GiB, 16 of the largest 26.5 GiB, so it also fits the 3090; +27 % time per step
+  (0.34 → 0.43 s on the 5090), which does not show while the HDD is the limit. Same
+  computation: identical losses, and gradients as close to the plain code as two plain runs
+  are to each other (relative 1e-6; `tests/ckpt_check.log`). **Pitfall:**
+  `torch.utils.checkpoint` saves and replays the GPU random state only for the devices of
+  its *positional* tensor arguments. With keyword-only inputs the recomputation draws new
+  dropout masks and the gradients are silently wrong (first version of the patch: largest
+  gradient difference 1e5 against a largest gradient of 4e4, with identical losses). The
+  patch therefore passes all inputs positionally.
+- **Training reads the HDD.** 58 GB per epoch (2.26 MB per scenario, p99 8.1 MB, max
+  16.2 MB) does not fit the page cache, and the files cannot be slimmed (the stored all-pairs
+  edge list is only 10 %; the lane-actor edges cannot be rebuilt from what a file keeps).
+  Seed 2022 ran 17.6–19 min per epoch (~0.74 steps/s) while HiVT read the same disk. Run it
+  on its own on the disk; on the NVMe it would be GPU-bound.
+
+## Long protocol runs (added 2026-12-25)
+
+- **A running container loses its GPUs after a systemd reload.** On 2026-12-25 an automatic
+  `libc6` upgrade (06:57) reloaded systemd. The training process already running kept
+  working, but the next run started in the same container (a seed chain in one `bash -c`)
+  failed at once: `Can't initialize NVML`, then PyTorch Lightning's `No supported gpu
+  backend found!`. Known NVIDIA container toolkit behaviour (the device permissions of
+  running containers are reset). The card then sat idle for five hours. So every training run
+  gets its own container, started by a host-side queue (`docs/protocol_runs/gpu_queue.sh`): it
+  skips runs whose log already ends with `` `Trainer.fit` stopped: `max_epochs=64` reached. ``,
+  starts a run that stops early once more (the run resumes from its `last.ckpt`), and stops
+  after a second failure.
+- **Two runs share 62 GB of RAM.** A run whose graph files sit on the HDD is only fast once
+  they are in the page cache (HiVT car-only: 29 GB train set; 2.6 steps/s cached, about a
+  third of that from the disk, whose random reads give ~32 MB/s), and a run
+  reading 84 GB per epoch from the NVMe (V2X-Graph) evicts that cache. The queue caps the
+  memory of V2X-Graph containers (`docker update --memory 16g`; the process needs ~3 GB, the
+  rest is its own file cache), which keeps the other run's cache. Monitor:
+  `memory.stat` under `/sys/fs/cgroup/system.slice/docker-<id>.scope/`.

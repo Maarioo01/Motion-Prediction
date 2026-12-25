@@ -1,8 +1,8 @@
 diff --git a/train.py b/train.py
-index c6f4fe6..ce8f26d 100644
+index c6f4fe6..a43eaef 100644
 --- a/train.py
 +++ b/train.py
-@@ -20,9 +20,8 @@ SUPPORTED_COOPERATION = {
+@@ -20,9 +20,10 @@ SUPPORTED_COOPERATION = {
  
  
  if __name__ == '__main__':
@@ -10,10 +10,12 @@ index c6f4fe6..ce8f26d 100644
 -
      parser = ArgumentParser()
 +    parser.add_argument('--seed', type=int, default=2022)
++    # continue an interrupted run from its last.ckpt (weights, optimizer, scheduler, epoch counter)
++    parser.add_argument('--resume_ckpt', type=str, default='')
      parser.add_argument('--root', type=str, default='')
      parser.add_argument("--dataset", type=str, required=True) #V2X-Seq-TFD; V2X-Traj
      parser.add_argument("--cooperation", type=str, required=True) # ego; v2i; v2v; v2x
-@@ -41,7 +40,8 @@ if __name__ == '__main__':
+@@ -41,7 +42,8 @@ if __name__ == '__main__':
      parser.add_argument('--accumulate_grad_batches', type=int, default=16)
      parser = V2XGraph.add_model_specific_args(parser)
      args = parser.parse_args()
@@ -23,7 +25,7 @@ index c6f4fe6..ce8f26d 100644
      if args.dataset == 'V2X-Seq-TFD':
          datamodule = TFDDataModule.from_argparse_args(args)
          args.historical_steps = 50
-@@ -56,7 +56,9 @@ if __name__ == '__main__':
+@@ -56,7 +58,9 @@ if __name__ == '__main__':
      
      datamodule.setup()
      model_checkpoint = ModelCheckpoint(monitor=args.monitor, save_top_k=args.save_top_k, mode='min')
@@ -33,4 +35,5 @@ index c6f4fe6..ce8f26d 100644
 +    trainer = pl.Trainer.from_argparse_args(args, accelerator='gpu', callbacks=[model_checkpoint, last_checkpoint])
      model = V2XGraph(**vars(args))
  
-     trainer.fit(model, datamodule)
+-    trainer.fit(model, datamodule)
++    trainer.fit(model, datamodule, ckpt_path=args.resume_ckpt or None)

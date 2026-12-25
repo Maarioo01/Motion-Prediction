@@ -173,6 +173,18 @@ cp -r /raid/scratch/v2xgraph_data/tfd/map_files /raid/scratch/v2inet_data/tfd/  
 # Not upstream's serial loop: same per-scenario code (process_argoverse), 10 workers, resumable
 for s in val train; do docker compose run --rm -e PYTHONHASHSEED=0 v2inet-cu128 python preprocess_parallel.py \
   --root /workspace/data_staging/tfd/cooperative-vehicle-infrastructure/vehicle-trajectories --split $s --workers 10; done
+# Train one V2INet seed (paper config: batch 32, lr 1e-3, 1 cross-view layer). --grad_checkpoint (patch 0005)
+# is needed: crowded batches run out of memory without it, even on the 5090; same math, see BUILD_GOTCHAS.md
+GPU=0 docker compose run --rm -u 1000:1000 -e MPLCONFIGDIR=/tmp v2inet-cu128 python train.py \
+  --root /workspace/data_staging/tfd/cooperative-vehicle-infrastructure/vehicle-trajectories --accelerator gpu --gpus 1 \
+  --train_batch_size 32 --val_batch_size 32 --accu_batch 1 --lr 1e-3 --weight_decay 1e-4 --dropout 0.1 \
+  --num_global_layers 1 --embed_dim 64 --max_epochs 64 --T_max 64 --num_workers 8 --parallel True --grad_checkpoint \
+  --seed 2022 --default_root_dir /workspace/data_staging/runs/tfd_v2i_gc/seed2022
+# Per-scenario evaluation of a HiVT checkpoint (full val + leakage-free subset; one CSV row per scenario)
+GPU=1 docker compose run --rm -u 1000:1000 -e MPLCONFIGDIR=/tmp hivt-cu128 python /workspace/eval_dump_hivt.py \
+  --root <data root> --ckpt_path <ckpt> --out /workspace/data_staging/eval_dump/<name> \
+  --subset clean60=/workspace/data_staging/tfd_subsets/tfd_val_clean60s.txt
+# The benchmark runs themselves go through a host-side queue, one container per run: docs/protocol_runs/
 
 # V2X-Graph on V2X-Traj (ships in the expected layout with prebuilt map_files; no map merge)
 docker compose run --rm v2x-graph bash prepare_v2xtraj_layout.sh

@@ -8,7 +8,6 @@ Real datasets only (CLAUDE.md, standing decision 1). What is on `/raid` as of 20
 | `/raid/datasets/V2X-Traj/v2x-traj` | 11 GB | V2X-Graph |
 | `/raid/datasets/V2V4Real` | 41 GB | CMP |
 | `/raid/argoverse2` | — | QCNet (pretraining / checkpoint sanity check) |
-| `/raid/argoverse1_1` | 327 GB | kept until the HiVT sanity check (official HiVT checkpoints are AV1); then delete. *2026-11-25: the HiVT check was done with the V2X-Seq checkpoints (C1), so this is now a delete candidate; waiting for Mario's decision.* |
 | `/raid/waymo/scenario` (`training`, `validation`, `testing`, `*_interactive`) | — | kept (Mario's choice), no active service |
 | `/raid/nuscenes` | — | GaussianCaR collaboration |
 | `/raid/scratch/qcnet_data_staging` | — | QCNet preprocessing caches |
@@ -23,6 +22,10 @@ Real datasets only (CLAUDE.md, standing decision 1). What is on `/raid` as of 20
 491 GB + 205 GB, archived repos' preprocessing), `repos/pretraining-synthetic` (bundled
 synthetic set), and the archived Docker images (`mtr`, `realmotion`, `sceneinformer`,
 `gameformer`). The sections below on OPV2V and the Waymo staging are kept as history.
+
+**Deleted on 2026-12-25 (approved by Mario):** `/raid/argoverse1_1` (327 GB, Argoverse 1.1
+motion forecasting + tracking). It was kept for a HiVT sanity check with the AV1 checkpoints;
+that check was done with the official V2X-Seq HiVT checkpoints instead (checklist C1).
 
 **Waymo `tf_example` was deleted** (was ~1.1TB, at `/raid/waymo/tf_example`) — it was
 never used by any of the 11 built repos, all of which need `scenario` format

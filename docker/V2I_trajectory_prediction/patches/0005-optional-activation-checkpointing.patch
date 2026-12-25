@@ -1,0 +1,115 @@
+diff --git a/models/single_view_encoder.py b/models/single_view_encoder.py
+--- a/models/single_view_encoder.py
++++ b/models/single_view_encoder.py
+@@ -3,6 +3,7 @@
+ import torch
+ import torch.nn as nn
+ import torch.nn.functional as F
++from torch.utils.checkpoint import checkpoint
+ from torch_geometric.data import Batch
+ from torch_geometric.data import Data
+ from torch_geometric.nn.conv import MessagePassing
+@@ -30,10 +31,12 @@
+                  dropout: float = 0.1,
+                  num_temporal_layers: int = 4,
+                  local_radius: float = 50,
+-                 parallel: bool = False) -> None:
++                 parallel: bool = False,
++                 grad_checkpoint: bool = False) -> None:
+         super(SingleViewEncoder, self).__init__()
+         self.historical_steps = historical_steps
+         self.parallel = parallel
++        self.grad_checkpoint = grad_checkpoint
+ 
+         self.drop_edge = DistanceDropEdge(local_radius)
+         self.aa_encoder = AAEncoder(historical_steps=historical_steps,
+@@ -54,6 +57,19 @@
+                                     num_heads=num_heads,
+                                     dropout=dropout)
+ 
++    def _run(self, module: nn.Module, **kwargs):
++        # Optional activation checkpointing (bench patch): the same forward values and gradients
++        # (dropout masks are replayed), but the module's activations are recomputed in the
++        # backward pass instead of kept, so crowded batches fit in GPU memory.
++        if self.grad_checkpoint and self.training and torch.is_grad_enabled():
++            # Inputs go in positionally: checkpoint() saves and replays the GPU random state only
++            # for the devices of its positional tensors; with keyword-only inputs the recomputation
++            # would draw new dropout masks and give wrong gradients.
++            names = list(kwargs)
++            return checkpoint(lambda *values: module(**dict(zip(names, values))), *kwargs.values(),
++                              use_reentrant=False)
++        return module(**kwargs)
++
+     def forward(self, data: TemporalData, source:int) -> torch.Tensor:
+         #source 0-> infra;  1-> car
+         source_mask = data.source==source
+@@ -69,23 +85,23 @@
+                 snapshots[t] = Data(x=data.x[:, t], edge_index=edge_index, edge_attr=edge_attr,
+                                     num_nodes=data.num_nodes)
+             batch = Batch.from_data_list(snapshots)
+-            out = self.aa_encoder(x=batch.x, t=None, edge_index=batch.edge_index, edge_attr=batch.edge_attr,
+-                                  bos_mask=data['bos_mask'], rotate_mat=data['rotate_mat'])
++            out = self._run(self.aa_encoder, x=batch.x, t=None, edge_index=batch.edge_index, edge_attr=batch.edge_attr,
++                            bos_mask=data['bos_mask'], rotate_mat=data['rotate_mat'])
+             out = out.view(self.historical_steps, out.shape[0] // self.historical_steps, -1)
+         else:
+             out = [None] * self.historical_steps
+             for t in range(self.historical_steps):
+                 edge_index, edge_attr = self.drop_edge(data[f'edge_index_{t}'], data[f'edge_attr_{t}'])
+-                out[t] = self.aa_encoder(x=data.x[:, t], t=t, edge_index=edge_index, edge_attr=edge_attr,
+-                                         bos_mask=data['bos_mask'][:, t], rotate_mat=data['rotate_mat'])
++                out[t] = self._run(self.aa_encoder, x=data.x[:, t], t=t, edge_index=edge_index, edge_attr=edge_attr,
++                                   bos_mask=data['bos_mask'][:, t], rotate_mat=data['rotate_mat'])
+             out = torch.stack(out)  # [T, N, D]
+         out_temp = torch.zeros([out.shape[1],out.shape[2]], dtype=out.dtype, device=out.device)
+-        out_temp[source_mask, :]= self.temporal_encoder(x=out[:,source_mask,:], padding_mask=data['padding_mask'][source_mask][:, : self.historical_steps])
++        out_temp[source_mask, :]= self._run(self.temporal_encoder, x=out[:,source_mask,:], padding_mask=data['padding_mask'][source_mask][:, : self.historical_steps])
+         edge_index, edge_attr = self.drop_edge(data['lane_actor_index'], data['lane_actor_vectors'])
+         edge_index, edge_attr, _ = bipartite_subgraph(subset=(edge_index[0].unique(), source_mask), edge_index=edge_index, edge_attr=edge_attr, return_edge_mask=True)
+-        out = self.al_encoder(x=(data['lane_vectors'], out_temp), edge_index=edge_index, edge_attr=edge_attr,
+-                              is_intersections=data['is_intersections'], turn_directions=data['turn_directions'],
+-                              traffic_controls=data['traffic_controls'], rotate_mat=data['rotate_mat'])
++        out = self._run(self.al_encoder, x=(data['lane_vectors'], out_temp), edge_index=edge_index, edge_attr=edge_attr,
++                        is_intersections=data['is_intersections'], turn_directions=data['turn_directions'],
++                        traffic_controls=data['traffic_controls'], rotate_mat=data['rotate_mat'])
+         return out
+ 
+ 
+diff --git a/models/v2x_model.py b/models/v2x_model.py
+--- a/models/v2x_model.py
++++ b/models/v2x_model.py
+@@ -33,6 +33,7 @@
+                  lr: float,
+                  weight_decay: float,
+                  T_max: int,
++                 grad_checkpoint: bool = False,
+                  **kwargs) -> None:
+         super(V2X, self).__init__()
+         self.save_hyperparameters()
+@@ -53,7 +54,8 @@
+                                           dropout=dropout,
+                                           num_temporal_layers=num_temporal_layers,
+                                           local_radius=local_radius,
+-                                          parallel=parallel)
++                                          parallel=parallel,
++                                          grad_checkpoint=grad_checkpoint)
+         self.graph_infra_view = SingleViewEncoder(historical_steps=historical_steps,
+                                           node_dim=node_dim,
+                                           edge_dim=edge_dim,
+@@ -62,7 +64,8 @@
+                                           dropout=dropout,
+                                           num_temporal_layers=num_temporal_layers,
+                                           local_radius=local_radius,
+-                                          parallel=parallel)
++                                          parallel=parallel,
++                                          grad_checkpoint=grad_checkpoint)
+         self.graph_cross_view = CrossViewEncoder(historical_steps=historical_steps,
+                                                   embed_dim=embed_dim,
+                                                   edge_dim=edge_dim,
+@@ -196,4 +199,6 @@
+         parser.add_argument('--lr', type=float, default=5e-4)
+         parser.add_argument('--weight_decay', type=float, default=1e-4)
+         parser.add_argument('--T_max', type=int, default=64)
++        # bench patch: activation checkpointing of the per-view encoders (memory only, same math)
++        parser.add_argument('--grad_checkpoint', action='store_true')
+         return parent_parser

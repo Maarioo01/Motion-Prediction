@@ -68,19 +68,75 @@ different order in the two modes, so all seeds of one row use the same mode.
 ## Protocol runs (ledger)
 
 Upstream commits: DAIR-V2X-Seq `8a5b4f8` (HiVT, patches 0001–0004), V2INet `0b07863`
-(patches 0001–0004). Image `motion-prediction/v2x-graph:cu128` (services `hivt-cu128`,
-`v2inet-cu128`). Run directories hold `lightning_logs/version_0/checkpoints/last.ckpt`.
+(patches 0001–0005; the runs use `--grad_checkpoint`), V2X-Graph `b6cf34b` (patches 0001–0004).
+Image `motion-prediction/v2x-graph:cu128` for all (services `hivt-cu128`, `v2inet-cu128`,
+`v2x-graph-cu128`). Run directories hold `lightning_logs/version_*/checkpoints/last.ckpt`;
+the log of run `<dir>/seed<s>` is `<data folder>/logs/train/<dir>_seed<s>.log` (data folders:
+`/raid/scratch/hivt_data`, `v2inet_data`, `v2xgraph_data`). Since 2026-12-25 runs are started by
+the host queue in [`protocol_runs/`](protocol_runs/) (one container per run; job lists with the
+exact commands there).
 
-| Started (CET) | Row | Seed | Card | Run directory | Log | Status (2026-11-25 evening) |
-| --- | --- | --- | --- | --- | --- | --- |
-| 11-25 16:02 | HiVT online | 2022 | RTX 5090 | `/raid/scratch/hivt_data/runs/tfd_online_par/seed2022` | `/raid/scratch/hivt_data/logs/train/tfd_online_par_seed2022.log` | running, ~4.8 h |
-| after 2022 | HiVT online | 2024 | RTX 5090 | `.../tfd_online_par/seed2024` | `.../tfd_online_par_seed2024.log` | chained in the same container |
-| 11-25 16:04 | HiVT online | 2023 | RTX 3090 | `.../tfd_online_par/seed2023` | `.../tfd_online_par_seed2023.log` | running, ~8.3 h |
-| queued | HiVT none | 2022 | RTX 3090 | `.../tfd_none_par/seed2022` | `.../tfd_none_par_seed2022.log` | starts after online 2023 (`/raid/scratch/hivt_data/logs/queue_overnight.sh`) |
-| queued | V2INet | 2022 | RTX 5090 | `/raid/scratch/v2inet_data/runs/tfd_v2i_par/seed2022` | `/raid/scratch/v2inet_data/logs/train/tfd_v2i_par_seed2022.log` | starts after online 2024 (same queue) |
+Exact flags. HiVT online: `--root .../fusion_for_prediction --train_batch_size 16
+--accumulate_grad_batches 2 --lr 3e-4 --max_epochs 64 --T_max 64 --embed_dim 64 --parallel True
+--num_workers 8`. HiVT none: same with `--root .../vehicle-trajectories --train_batch_size 32
+--accumulate_grad_batches 8 --lr 2.4e-3`. V2INet and V2X-Graph: the job lists.
 
-Aborted: `/raid/scratch/hivt_data/runs/tfd_online/seed{2022,2023}` (first start without
-`--parallel`, stopped after ~6 min to switch; no checkpoint).
+| Started (CET) | Row | Seed | Card | Run directory | Status (2026-12-25 13:30) |
+| --- | --- | --- | --- | --- | --- |
+| 11-25 16:02 | HiVT online | 2022 | RTX 5090 | `/raid/scratch/hivt_data/runs/tfd_online_par/seed2022` | finished 11-25 21:13 (5.2 h) |
+| 11-25 21:13 | HiVT online | 2024 | RTX 5090 | `.../tfd_online_par/seed2024` | finished 11-26 02:11 |
+| 11-25 16:04 | HiVT online | 2023 | RTX 3090 | `.../tfd_online_par/seed2023` | finished 11-26 00:40 (8.6 h) |
+| 11-26 00:40 | HiVT none | 2022 | RTX 3090 | `.../tfd_none_par/seed2022` | finished 11-26 08:07 (7.5 h) |
+| 11-26 02:12 | V2INet | 2022 | RTX 5090 | `/raid/scratch/v2inet_data/runs/tfd_v2i_par/seed2022` | **crashed** at epoch 20 of 64 (out of GPU memory, BUILD_GOTCHAS "V2INet"); not used, all seeds rerun with `--grad_checkpoint` |
+| 12-25 01:57 | HiVT none | 2023 | RTX 3090 | `.../tfd_none_par/seed2023` | finished 12-25 08:38 (6.7 h) |
+| 12-25 08:38 | HiVT none | 2024 | RTX 3090 | `.../tfd_none_par/seed2024` | failed at start (the container had lost the GPU after an automatic update, BUILD_GOTCHAS "Long protocol runs"); restarted 12-25 13:26 by the queue, running |
+| 12-25 13:21 | V2X-Graph V2I | 2022 | RTX 5090 | `/raid/scratch/v2xgraph_data/runs/tfd_v2i/seed2022` | running, ~12.5 h (9.7 steps/s) |
+| queued | V2X-Graph V2I, then ego | 2023, 2024; 2022–2024 | RTX 5090 | `.../tfd_v2i/seed<s>`, `.../tfd_ego/seed<s>` | gpu1 queue |
+| queued | V2INet | 2022–2024 | RTX 3090 | `/raid/scratch/v2inet_data/runs/tfd_v2i_gc/seed<s>` | gpu0 queue, after HiVT none 2024 |
+
+The cards were idle from the morning of 11-26 (08:07 on the 3090, 08:45 on the 5090) to
+12-25 01:57: the November queue had one follow-up run per card. The job lists now hold
+several days of work per card.
+
+Aborted (deleted 2026-12-25): `/raid/scratch/hivt_data/runs/tfd_online/seed{2022,2023}` (first
+start without `--parallel`, stopped after ~6 min; no checkpoint).
+
+## Protocol results, V2X-Seq-TFD val (last checkpoint, 2026-12-25)
+
+minADE / minFDE / MR. Evaluated with `eval_dump_hivt.py` (DAIR-V2X-Seq extras): the model
+loading, data and metric code of the plugin's `eval.py`, but one row per scenario
+(`/raid/scratch/hivt_data/eval_dump/<run>.csv`; `.npz` with the 6 predicted modes and
+probabilities; `.json` with the means). On the three official checkpoints it reproduces the
+full / leakage-free / rest numbers below to the last digit. Image `v2x-graph:cu128`, RTX 5090,
+batch 32. Means, seed spread and paired tests: `docs/analysis/eval_summary.py`.
+
+| Row | Seed | Training card | Full val (10,229) | Leakage-free (1,122) | Rest (9,107) |
+| --- | --- | --- | --- | --- | --- |
+| HiVT online | 2022 | RTX 5090 | 1.258 / 2.344 / 0.352 | 1.426 / 2.721 / 0.365 | 1.238 / 2.298 / 0.350 |
+| HiVT online | 2023 | RTX 3090 | 1.278 / 2.386 / 0.364 | 1.433 / 2.756 / 0.393 | 1.259 / 2.341 / 0.360 |
+| HiVT online | 2024 | RTX 5090 | 1.256 / 2.319 / 0.355 | 1.374 / 2.602 / 0.376 | 1.242 / 2.284 / 0.353 |
+| **HiVT online, mean (std)** | 3 seeds | | **1.264 (0.012) / 2.350 (0.034) / 0.357 (0.006)** | 1.411 (0.033) / 2.693 (0.081) / 0.378 (0.014) | 1.246 (0.011) / 2.307 (0.030) / 0.354 (0.005) |
+| HiVT none | 2022 | RTX 3090 | 1.480 / 2.537 / 0.366 | 1.513 / 2.764 / 0.386 | 1.476 / 2.509 / 0.363 |
+| *official ckpt, online* | (best on val) | | 1.264 / 2.344 / 0.354 | 1.401 / 2.635 / 0.369 | 1.247 / 2.308 / 0.352 |
+| *official ckpt, none* | (best on val) | | 1.436 / 2.524 / 0.361 | 1.471 / 2.759 / 0.384 | 1.432 / 2.495 / 0.358 |
+
+Reading (paired differences on the same scenarios, 95 % intervals):
+
+1. **The reproduction holds under the protocol.** The official checkpoint, picked on val
+   (best of 12 validations), lies inside our seed spread: last-checkpoint minFDE minus
+   official, per seed, +0.000 [−0.033, +0.033], +0.042 [+0.012, +0.073], −0.025 [−0.056, +0.006].
+2. **Seeds differ by more than the evaluation noise.** Seed 2023 vs 2022: minFDE +0.042
+   [+0.011, +0.074]. The seed std of minFDE is 0.034 m on full val and 0.081 m on the
+   leakage-free clips, so single runs cannot separate methods closer than about 0.05 m (full)
+   or 0.1 m (leakage-free): the benchmark compares 3-seed means.
+3. **Official checkpoints, cooperation on leakage-free clips.** Online (rule-based fusion) vs
+   none: minFDE −0.180 [−0.237, −0.123] on full val, −0.124 [−0.244, −0.004] on the clean clips.
+   Offline (infra-pretrained, car-only input) vs online on the clean clips: minFDE −0.274
+   [−0.430, −0.118] (full val −0.117 [−0.177, −0.057]), but minADE +0.128 on full val. These
+   intervals cover the scenario sample of one checkpoint each; the seed spread comes on top.
+4. HiVT none seed 2022 has a higher minADE than the official checkpoint (+0.044 [+0.012,
+   +0.075]; minFDE +0.013, not significant). Wait for seeds 2023 and 2024 before reading
+   anything into it (its known deviation: micro-batch 32 × 8 instead of 64 × 4).
 
 ## V2X-Seq-TFD, val split (test not released)
 
