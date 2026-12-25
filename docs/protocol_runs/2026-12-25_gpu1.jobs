@@ -1,0 +1,7 @@
+# 5090 (GPU 1): V2X-Graph on TFD (graph files on the NVMe), memory-capped so HDD runs keep their page cache.
+v2xgraph-v2i-s2022-gpu1|v2x-graph-cu128|/raid/scratch/v2xgraph_data/logs/train/tfd_v2i_seed2022.log|16g|COOP=v2i SEEDS=2022 /workspace/data_staging/runs/run_chain_tfd.sh >> /workspace/data_staging/logs/train/chain_tfd.log 2>&1
+v2xgraph-v2i-s2023-gpu1|v2x-graph-cu128|/raid/scratch/v2xgraph_data/logs/train/tfd_v2i_seed2023.log|16g|COOP=v2i SEEDS=2023 /workspace/data_staging/runs/run_chain_tfd.sh >> /workspace/data_staging/logs/train/chain_tfd.log 2>&1
+v2xgraph-v2i-s2024-gpu1|v2x-graph-cu128|/raid/scratch/v2xgraph_data/logs/train/tfd_v2i_seed2024.log|16g|COOP=v2i SEEDS=2024 /workspace/data_staging/runs/run_chain_tfd.sh >> /workspace/data_staging/logs/train/chain_tfd.log 2>&1
+v2xgraph-ego-s2022-gpu1|v2x-graph-cu128|/raid/scratch/v2xgraph_data/logs/train/tfd_ego_seed2022.log|16g|COOP=ego SEEDS=2022 /workspace/data_staging/runs/run_chain_tfd.sh >> /workspace/data_staging/logs/train/chain_tfd.log 2>&1
+v2xgraph-ego-s2023-gpu1|v2x-graph-cu128|/raid/scratch/v2xgraph_data/logs/train/tfd_ego_seed2023.log|16g|COOP=ego SEEDS=2023 /workspace/data_staging/runs/run_chain_tfd.sh >> /workspace/data_staging/logs/train/chain_tfd.log 2>&1
+v2xgraph-ego-s2024-gpu1|v2x-graph-cu128|/raid/scratch/v2xgraph_data/logs/train/tfd_ego_seed2024.log|16g|COOP=ego SEEDS=2024 /workspace/data_staging/runs/run_chain_tfd.sh >> /workspace/data_staging/logs/train/chain_tfd.log 2>&1

@@ -71,11 +71,11 @@ unbuilt.)
 | `/raid/argoverse2` | Keep (QCNet pretraining / checkpoint validation). |
 | `/raid/waymo/scenario` (plain `training`, `validation`, `testing`, interactive splits) | Keep (Mario's choice). |
 | `/raid/nuscenes` | Keep for now (needed by the GaussianCaR collaboration, which uses nuScenes). |
-| `/raid/argoverse1_1` | Keep until the HiVT sanity check (official HiVT checkpoints are AV1), then delete candidate. |
 
 Deleted on 2026-11-11 (A3): OPV2V, `waymo/scenario/training_20s`, the
 `/raid/scratch/*_data_staging` folders of archived models, `repos/pretraining-synthetic`
-and the archived Docker images.
+and the archived Docker images. Deleted on 2026-12-25 (Mario's yes): `/raid/argoverse1_1`
+(327 GB; the HiVT sanity check was done with the V2X-Seq checkpoints instead, C1).
 
 Keep [`docs/DATASETS.md`](docs/DATASETS.md) and the README status table in sync with
 what is actually on disk.
@@ -92,7 +92,10 @@ what is actually on disk.
   `gpus: all`, no multi-GPU training across the two. The 5090 only runs the `*-cu128`
   services (torch 2.7.1 + CUDA 12.8); the original images and CMP are 3090-only. Check
   `nvidia-smi` first and do not put a second job on a busy card (see README, "GPU
-  allocation"). Record image + card with every number.
+  allocation"). Record image + card with every number. Long training runs go through the
+  host queue in `docs/protocol_runs/` (one container per run: an automatic update can cut
+  the GPU from running containers; job lists in `/raid/scratch/queue/`). Before starting
+  anything, check `/raid/scratch/queue/gpu*.log`: a queue may own the card.
 - Mount datasets read-only; write preprocessing output under `/raid/scratch/<name>_*`, not
   the OS disk. One exception (Mario, 2026-11-24): training graph files that the HDD cannot
   feed fast enough go to `/home/baco/nvme_cache/` (symlinked from `/raid`); ask before

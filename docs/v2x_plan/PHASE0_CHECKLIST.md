@@ -29,6 +29,8 @@ source of *why*; this file is the source of *what is done*.
       *2026-11-11: done — OPV2V, `training_20s`, 4 staging folders, pretraining-synthetic
       and 4 archived images deleted (~3.1 TB on `/raid`, 61 GB on `/`). AV1 kept until the
       HiVT sanity check.*
+      *2026-12-25: AV1 (`/raid/argoverse1_1`, 327 GB) deleted too, with Mario's yes (the HiVT
+      check used the V2X-Seq checkpoints, C1).*
 
 ## B. Methods in the bench
 
@@ -89,6 +91,12 @@ source of *why*; this file is the source of *what is done*.
       0.90 / 1.56 / 0.17; it predates the released code) → retrain ego there.*
 - [ ] **C3.** Record for every run: upstream commit hash, config, seed, split, number.
       *2026-11-12: ledger started in [`docs/RESULTS.md`](../RESULTS.md) (ongoing).*
+      *2026-12-25: first benchmark row under the protocol: HiVT online, 3 seeds, last
+      checkpoint, 1.264 ± 0.012 / 2.350 ± 0.034 / 0.357 ± 0.006 (official checkpoint
+      1.264 / 2.344 / 0.354). Per-scenario evaluation and paired tests
+      (`docs/analysis/eval_summary.py`). Queued on both cards (`docs/protocol_runs/`): HiVT
+      car-only seeds 2023–2024, V2INet 3 seeds (`--grad_checkpoint`, fixes its out-of-memory
+      crash), V2X-Graph V2I and ego 3 seeds each.*
 
 ## D. Warm-up and side tasks
 
