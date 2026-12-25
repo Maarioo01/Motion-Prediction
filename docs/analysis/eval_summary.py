@@ -3,7 +3,8 @@
 
 Each input CSV has one row per val scenario (seq_id, minADE, minFDE, MR, ...). This script prints
   1. the means of every run on full val, on a subset (e.g. the leakage-free clips) and on the rest;
-  2. for groups of runs (e.g. the 3 seeds of one row): mean and sample std over the runs;
+  2. for groups of runs (e.g. the 3 seeds of one row): mean and sample std over the runs (runs named in
+     --group or --pair are loaded even if not in --runs);
   3. paired differences between runs on the same scenarios, with a 95 % interval
      (mean difference +- 1.96 x std of the per-scenario differences / sqrt(n)).
 
@@ -45,6 +46,9 @@ def main():
     args = p.parse_args()
 
     runs = args.runs or sorted(f[:-4] for f in os.listdir(args.dir) if f.endswith('.csv'))
+    # runs named only in --group / --pair are loaded too
+    extra = [r for g in args.group for r in g.split('=', 1)[1].split(',')] + [r for p in args.pair for r in p.split(':')]
+    runs = runs + [r for r in dict.fromkeys(extra) if r not in runs]
     data = {r: load(os.path.join(args.dir, r + '.csv')) for r in runs}
     seq0 = next(iter(data.values()))[0]
     for r, (seq, _) in data.items():

@@ -55,6 +55,17 @@ source of *why*; this file is the source of *what is done*.
       for the night of 11-25 (`docs/RESULTS.md`, ledger).*
 - [ ] **B4. Add Co-MTP** (`xiaomiaozhang/Co-MTP`, code only; note its 3 s → 5 s @ 5 Hz
       protocol and its use of the AV's ground-truth future as "plan" — privileged info).
+      *2026-12-25: code read (commit `8d0937f`), no image yet. Besides the AV's true future
+      (`--use_planning`, on by default), its "future fusion" (`--use_other_fut` /
+      `--v2x_prediction`, on by default) feeds the **true future trajectories of the other
+      agents**, shifted by a fixed 0.2 m ("noise" in the code), in training and evaluation.
+      It samples 20 windows per clip (current frames 30–49: 3 s history, 5 s future) for
+      training *and* validation, so its numbers are not on the official window (5 s history,
+      future = frames 51–100). Stack: Python 3.8, torch 1.10 + CUDA 11.3, DGL 0.7.2,
+      TensorFlow (3090-only unless ported). Published training: 45 epochs, 5–6 days on
+      4 × RTX 4090. Under our protocol only its history fusion is admissible, on the official
+      window (1 window per clip, about 20× cheaper). Decision for Mario: cite only, or retrain
+      that variant.*
 - [x] **B5. HiVT** baseline (`ZikangZhou/HiVT`) — check whether V2X-Seq's own baseline code
       already provides it before adding a separate service.
       *2026-11-10: it does — `AIR-THU/DAIR-V2X-Seq` `projects/HiVT_plugin` (PP-VIC eval
