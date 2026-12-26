@@ -108,7 +108,7 @@ Planned V2X baseline (Phase 0 checklist B4):
 
 | Repo | Status | Dataset | Checkpoints | License |
 |---|---|---|---|---|
-| [Co-MTP](https://github.com/xiaomiaozhang/Co-MTP) | ⏳ to add (B4) | V2X-Seq-TFD | ❌ | none stated |
+| [Co-MTP](https://github.com/xiaomiaozhang/Co-MTP) | 🔧 being added (B4): image builds (`co-mtp`, 3090 only), preprocessing running; adaptation to the official window pending (`docs/BUILD_GOTCHAS.md`) | `/raid/datasets/V2X-Seq-TFD`; layout + caches in `/raid/scratch/comtp_data` | ❌ none released | none stated |
 
 Archived (configs in [`docker/_archive/`](docker/_archive/README.md), not built or run):
 UniTraj, GameFormer, TrajFlow, MTR, SceneInformer, RealMotion, emp,

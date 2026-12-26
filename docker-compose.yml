@@ -56,6 +56,25 @@ services:
     stdin_open: true
     tty: true
 
+  # Co-MTP (xiaomiaozhang/Co-MTP, checklist B4): the authors' stack (Python 3.8, torch 1.10 +
+  # CUDA 11.3, DGL 0.7.2), so RTX 3090 only (docker/Co-MTP/Dockerfile says why there is no cu128
+  # image). Its preprocessing writes next to the data: a writable layout in /raid/scratch/comtp_data
+  # (extras/prepare_tfd_layout.sh) mounted where the code expects it, ./dataset/V2X-Seq-TFD.
+  co-mtp:
+    build: ./repos/Co-MTP
+    image: motion-prediction/co-mtp:latest
+    container_name: co-mtp
+    deploy: *gpu-3090-only
+    ipc: host
+    ulimits: *nofile
+    volumes:
+      - ./repos/Co-MTP:/workspace
+      - /raid/datasets/V2X-Seq-TFD/V2X-Seq-TFD:/data/v2x-seq-tfd:ro
+      - /raid/scratch/comtp_data:/workspace/dataset
+    working_dir: /workspace
+    stdin_open: true
+    tty: true
+
   v2x-graph: &v2x-graph
     build: ./repos/V2X-Graph
     image: motion-prediction/v2x-graph:latest

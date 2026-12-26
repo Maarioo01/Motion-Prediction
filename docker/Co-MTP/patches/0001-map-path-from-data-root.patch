@@ -1,0 +1,26 @@
+diff --git a/preprocess/preprocess_road.py b/preprocess/preprocess_road.py
+index b7beed8..ae42271 100644
+--- a/preprocess/preprocess_road.py
++++ b/preprocess/preprocess_road.py
+@@ -456,7 +456,7 @@ if __name__ == '__main__':
+     if not os.path.exists(data_dest):
+         os.makedirs(data_dest)
+ 
+-    with open('/media/ps/ba50700a-668e-4255-9ec6-a877cfa97e41/zxy/V2X-Seq-TFD/map_files/yizhuang_PEK_vector_map.json', 'r') as file:    
++    with open(os.path.join(args.data_root, 'map_files', 'yizhuang_PEK_vector_map.json'), 'r') as file:    
+         map_data = json.load(file)
+     new_lane_fea, old_lane_id_to_new_lane_index_lis, all_polygon_fea = maps_process(map_data)
+     lane_num = len(new_lane_fea)
+diff --git a/preprocess/preprocess_v2x.py b/preprocess/preprocess_v2x.py
+index bd89f76..b8d0268 100644
+--- a/preprocess/preprocess_v2x.py
++++ b/preprocess/preprocess_v2x.py
+@@ -574,7 +574,7 @@ if __name__ == '__main__':
+         os.makedirs(data_dest)
+ 
+ 
+-    with open('/data/lixc/Co-MTP/V2X-Seq-TFD/map_files/yizhuang_PEK_vector_map.json', 'r') as file:     
++    with open(os.path.join(args.data_root, 'map_files', 'yizhuang_PEK_vector_map.json'), 'r') as file:     
+         map_data = json.load(file)
+     new_lane_fea, old_lane_id_to_new_lane_index_lis, all_polygon_fea = maps_process(map_data)
+     lane_num = len(new_lane_fea)

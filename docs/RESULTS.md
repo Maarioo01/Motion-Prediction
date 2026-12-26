@@ -50,7 +50,7 @@ from its paper (Sec. 5.1.3; the repo defaults differ: batch 4 × 4, lr 5e-4, 3 c
 | --- | --- | --- | --- | --- | --- | --- |
 | HiVT online (PP-VIC) | `hivt_online.ckpt` | 3e-4 | 2 GPUs × 16 = 32 | 16 × 2 (exact) | 64 epochs, cosine, T_max 64 | embed 64, `--parallel True` |
 | HiVT none (car only) | `hivt_none.ckpt` | 2.4e-3 | 4 GPUs × 64 = 256 | 32 × 8 (64 does not fit the 3090) | same | same |
-| HiVT offline | `hivt_offline.ckpt` | 3e-3 | 4 GPUs × 80 = 320 | not planned yet | trained on the roadside view (`.../TFD_v2/road`) for 10 epochs (T_max 10) | |
+| HiVT offline | `hivt_offline.ckpt` | 3e-3 | 4 GPUs × 80 = 320 | 32 × 10 (80 does not fit the 3090) | two stages: `pretrain_road.py` on single-infrastructure (64 epochs, T_max 64), then `train.py --ckpt_path` on the car view (10 epochs, T_max 10, pretrained lr) | pretraining `--parallel True`; the fine-tune forces the loop (upstream) |
 | V2X-Graph | repo defaults + README | 1e-3 | 4 GPUs × 1 × 16 = 64 | 4 × 16 | 64 epochs, cosine | embed 128 |
 | V2INet | paper, Sec. 5.1.3 | 1e-3 | 32 (one V100S) | 32 × 1 (exact) | 64 epochs, cosine | 1 cross-view layer, embed 64, dropout 0.1, wd 1e-4, gradient clip 0.5 (repo code), `--parallel True` |
 
@@ -81,7 +81,7 @@ Exact flags. HiVT online: `--root .../fusion_for_prediction --train_batch_size 1
 --num_workers 8`. HiVT none: same with `--root .../vehicle-trajectories --train_batch_size 32
 --accumulate_grad_batches 8 --lr 2.4e-3`. V2INet and V2X-Graph: the job lists.
 
-| Started (CET) | Row | Seed | Card | Run directory | Status (2026-12-25 22:15) |
+| Started (CET) | Row | Seed | Card | Run directory | Status (2026-12-26 13:00) |
 | --- | --- | --- | --- | --- | --- |
 | 11-25 16:02 | HiVT online | 2022 | RTX 5090 | `/raid/scratch/hivt_data/runs/tfd_online_par/seed2022` | finished 11-25 21:13 (5.2 h) |
 | 11-25 21:13 | HiVT online | 2024 | RTX 5090 | `.../tfd_online_par/seed2024` | finished 11-26 02:11 |
@@ -90,19 +90,20 @@ Exact flags. HiVT online: `--root .../fusion_for_prediction --train_batch_size 1
 | 11-26 02:12 | V2INet | 2022 | RTX 5090 | `/raid/scratch/v2inet_data/runs/tfd_v2i_par/seed2022` | **crashed** at epoch 20 of 64 (out of GPU memory, BUILD_GOTCHAS "V2INet"); not used, all seeds rerun with `--grad_checkpoint` |
 | 12-25 01:57 | HiVT none | 2023 | RTX 3090 | `.../tfd_none_par/seed2023` | finished 12-25 08:38 (6.7 h) |
 | 12-25 08:38 | HiVT none | 2024 | RTX 3090 | `.../tfd_none_par/seed2024` | failed at start (the container had lost the GPU after an automatic update, BUILD_GOTCHAS "Long protocol runs"); restarted 12-25 13:26 by the queue, finished 21:18 (7.9 h) |
-| 12-25 13:21 | V2X-Graph V2I | 2022 | RTX 5090 | `/raid/scratch/v2xgraph_data/runs/tfd_v2i/seed2022` | running (epoch 34 at 22:15; ~15 h with the validations, which read the HDD at batch 1) |
-| 12-25 21:18 | V2INet | 2022 | RTX 3090 | `/raid/scratch/v2inet_data/runs/tfd_v2i_gc/seed2022` | running, 0.8 steps/s (GPU-bound on the 3090 with `--grad_checkpoint`), ~18 h |
-| queued | V2X-Graph V2I, then ego | 2023, 2024; 2022–2024 | RTX 5090 | `.../tfd_v2i/seed<s>`, `.../tfd_ego/seed<s>` | gpu1 queue |
-| queued | V2INet | 2023, 2024 | RTX 3090 | `/raid/scratch/v2inet_data/runs/tfd_v2i_gc/seed<s>` | gpu0 queue |
+| 12-25 13:21 | V2X-Graph V2I | 2022 | RTX 5090 | `/raid/scratch/v2xgraph_data/runs/tfd_v2i/seed2022` | finished 12-26 05:28 (16.1 h); **does not reproduce**: validation at epoch 60 1.61 / 2.96 / 0.431 vs published 1.05 / 1.79 / 0.25 (BUILD_GOTCHAS "V2X-Graph", under investigation). Seeds 2023/2024 failed at start (GPU access lost after my `docker update`, BUILD_GOTCHAS "Long protocol runs") and are on hold |
+| 12-25 21:18 | V2INet | 2022 | RTX 3090 | `/raid/scratch/v2inet_data/runs/tfd_v2i_gc/seed2022` | running, epoch 58 at 12:30; validation at epoch 55: 1.28 / 2.20 / 0.323 (paper 1.19 / 1.98 / 0.27) |
+| 12-26 12:23 | V2X-Graph ego | 2022 | RTX 5090 | `/raid/scratch/v2xgraph_data/runs/tfd_ego/seed2022` | running, ~15 h; also a diagnostic for the V2I gap (published ego 1.16 / 2.02 / 0.30) |
+| queued | V2INet | 2023 | RTX 5090 | `/raid/scratch/v2inet_data/runs/tfd_v2i_gc/seed2023` | after V2X-Graph ego; train set moved to the NVMe first |
+| queued | V2X-Graph V2I, 5 epochs, **original image** (torch 1.12.1, PL 1.5.2) | 2022 | RTX 3090 | `/raid/scratch/v2xgraph_data/tests/orig_v2i/seed2022` | diagnostic, after V2INet 2022 |
+| queued | HiVT offline (roadside pretraining + car fine-tune) | 2022 | RTX 3090 | `/raid/scratch/hivt_data/runs/tfd_offline_{pre,ft}/seed2022` | after the diagnostic; 32 × 10 = 320 per update (published 4 × 80) |
 
 V2X-Graph published configuration, read from the official checkpoints (2026-12-25): V2I
 4 GPUs × batch 4 × accumulation 4, ego 4 × 1 × 16; both 64 scenarios and 400 updates per epoch,
 lr 1e-3, cosine T_max 64, embed 128, 16 heads, saved at epoch 60 (best on val). Our 1 × 4 × 16
-gives the same updates, and the stored architecture settings of our run are identical. Watch
-item: our V2I seed 2022 validates at 2.05 / 3.82 / 0.518 at epoch 29 (HiVT online: 1.35 / 2.54
-at the same epoch), with train and val regression loss close (0.85 / 1.00). Check the final
-number (epoch 64, ~03:00 on 12-26) against the published 1.05 / 1.79 / 0.25; seeds 2023 and
-2024 start automatically after it, so if it is far off, stop them and investigate.
+gives the same updates, and the stored architecture settings of our run are identical. Our V2I
+seed 2022 nevertheless ends far from the published number (table above); what has been ruled
+out so far, and the next tests, are in BUILD_GOTCHAS "V2X-Graph". No further V2X-Graph V2I
+seeds until that is understood. Job lists of 12-26: `/raid/scratch/queue/gpu{0b,0c,1b}.jobs`.
 
 The cards were idle from the morning of 11-26 (08:07 on the 3090, 08:45 on the 5090) to
 12-25 01:57: the November queue had one follow-up run per card. The job lists now hold

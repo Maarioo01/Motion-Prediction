@@ -1,0 +1,35 @@
+diff --git a/projects/HiVT_plugin/pretrain_road.py b/projects/HiVT_plugin/pretrain_road.py
+index 7c82347..1e29b0f 100644
+--- a/projects/HiVT_plugin/pretrain_road.py
++++ b/projects/HiVT_plugin/pretrain_road.py
+@@ -10,9 +10,13 @@ import torch.multiprocessing
+ torch.multiprocessing.set_sharing_strategy('file_system')
+ 
+ if __name__ == '__main__':
+-    pl.seed_everything(2022)
+-
+     parser = ArgumentParser()
++    parser.add_argument('--seed', type=int, default=2022)
++    # continue an interrupted run from its last.ckpt (optimizer, scheduler, epoch)
++    parser.add_argument('--resume_ckpt', type=str, default='')
++    parser.add_argument('--default_root_dir', type=str, default='')
++    parser.add_argument('--accumulate_grad_batches', type=int, default=1)
++    parser.add_argument('--check_val_every_n_epoch', type=int, default=1)
+     parser.add_argument('--root', type=str, default='../../dataset/v2x-seq-tfd/V2X-Seq-TFD-Example/infrastructure-trajectories/')
+     parser.add_argument('--train_batch_size', type=int, default=32)
+     parser.add_argument('--val_batch_size', type=int, default=32)
+@@ -26,9 +30,12 @@ if __name__ == '__main__':
+     parser.add_argument('--save_top_k', type=int, default=6)
+     parser = HiVT.add_model_specific_args(parser)
+     args = parser.parse_args()
++    pl.seed_everything(args.seed)
+     datamodule = TFDInfraDataModule.from_argparse_args(args)
+     datamodule.setup()
+     model_checkpoint = ModelCheckpoint(monitor=args.monitor, save_top_k=args.save_top_k, mode='min')
+-    trainer = pl.Trainer.from_argparse_args(args, accelerator='gpu', callbacks=[model_checkpoint])
++    # last.ckpt after every training epoch (the monitored callback only saves when validation runs)
++    last_checkpoint = ModelCheckpoint(save_top_k=0, save_last=True, save_on_train_epoch_end=True)
++    trainer = pl.Trainer.from_argparse_args(args, accelerator='gpu', callbacks=[model_checkpoint, last_checkpoint])
+     model = HiVT(**vars(args))
+-    trainer.fit(model, datamodule)
++    trainer.fit(model, datamodule, ckpt_path=args.resume_ckpt or None)

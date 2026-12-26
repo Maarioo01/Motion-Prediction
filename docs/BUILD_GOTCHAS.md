@@ -404,6 +404,22 @@ main [README](../README.md) for the "adding a repo" workflow these apply to.
   `load_from_checkpoint` fails (`Unexpected key(s) in state_dict`). Dropping the key
   loads it, but it gives 0.96 / 1.70 / 0.20 vs published 0.90 / 1.56 / 0.17. Not a
   valid reproduction; retrain ego on V2X-Traj. The other five checkpoints load strictly.
+- **Training the released code from scratch does not reach the published TFD V2I number
+  (open, 2026-12-26).** Seed 2022 under the protocol (cu128 image, 5090) ends at 1.61 / 2.96 /
+  0.431 (validation at epoch 60) vs published 1.05 / 1.79 / 0.25. What has been ruled out:
+  (1) the data: the official weights fit our train graph files better than val (regression
+  loss −0.05 train vs 0.41 val on 400 random scenarios; ours 0.30 vs 1.90); (2) the settings:
+  the official checkpoint stores the same architecture, lr 1e-3, AdamW with the same two
+  parameter groups (158 decayed, 289 not), cosine T_max 64 stepped per epoch, and 400 updates
+  per epoch (4 GPUs × 4 × accumulation 4 = our 4 × 16); (3) the training step: resuming the
+  official checkpoint (weights, optimizer, scheduler) for one more epoch in our image keeps
+  1.050 / 1.790 / 0.252, and one step's gradients on CPU agree between the original image
+  (torch 1.12.1, PL 1.5.2) and cu128 to 2e-4 relative (losses to 1e-7), the difference sitting
+  in the temporal transformer of the node encoders. The checkpoint was saved from
+  `.../V2X-Graph-devel/vic_128_logs`, i.e. a development version of the code. Next test: 5
+  epochs from scratch in the original image on the 3090, compared with the cu128 curve
+  (epoch-4 validation 3.56 / 7.22 / 0.742); and the ego setting from scratch (published
+  1.16 / 2.02). Scripts: `/raid/scratch/v2xgraph_data/tests/{loss_probe,grad_probe}.py`.
 
 ## RTX 5090 / cu128 images (added 2026-11-16)
 
@@ -498,9 +514,23 @@ service `hivt-cu128`, which reuses the `motion-prediction/v2x-graph:cu128` image
   `--default_root_dir`, `--resume_ckpt` and the same `last.ckpt` callback as V2X-Graph 0003.
 - **The three official checkpoints were trained with different settings**, readable from
   their stored hyperparameters (`torch.load(ckpt)['hyper_parameters']`): online lr 3e-4,
-  2 GPUs × 16; none lr 2.4e-3, 4 GPUs × 64; offline lr 3e-3, 4 GPUs × 80 on the roadside
-  view for 10 epochs. The plugin's `train.py` defaults (lr 3e-4, batch 32, 1 GPU) match none
-  of them exactly. `docs/RESULTS.md`, "Training configurations".
+  2 GPUs × 16; none lr 2.4e-3, 4 GPUs × 64; offline lr 3e-3, 4 GPUs × 80. The plugin's
+  `train.py` defaults (lr 3e-4, batch 32, 1 GPU) match none of them exactly. `docs/RESULTS.md`,
+  "Training configurations".
+- **"Offline" is two stages** (corrected 2026-12-26; earlier read as one 10-epoch run). Its
+  checkpoint stores the *pretraining* hyperparameters (root `.../TFD_v2/road`, 64 epochs,
+  T_max 64, lr 3e-3, 4 × 80), because the fine-tune loads them with `--ckpt_path`, and the
+  *fine-tune* scheduler (T_max 10, epoch 10, 800 steps = 10 × 80 updates of 320 scenarios).
+  Stage 1, `pretrain_road.py` (`hivt_pretrain.sh`): the single-infrastructure part of TFD
+  (`single-infrastructure/trajectories`, 39,427 train / 15,770 val; the only part whose
+  roadside CSVs tag a `TARGET_AGENT`; the cooperative roadside view is all `OTHERS`). Stage 2,
+  `hivt_finetune.sh`: `train.py --ckpt_path <pretrained> --T_max 10 --max_epochs 10` on the car
+  view; it forces `parallel=False` and keeps the pretrained lr. `pretrain_road.py` has the
+  same gaps as `train.py`: patch 0005 adds `--seed`, `--accumulate_grad_batches`,
+  `--default_root_dir`, `--resume_ckpt`, `--check_val_every_n_epoch` and `last.ckpt`. Its
+  processing is serial (~3 scenarios/s); `extras/preprocess_parallel_hivt.py` runs the same
+  `process_argoverse` with 10 workers (output identical field by field and in dtype, 8 val
+  scenarios checked), into `/raid/scratch/hivt_data/tfd_road/{train,val}/processed`.
 - **Use `--parallel True` for training.** The default loop over the 50 history steps is
   bound by kernel launches (5090 at ~20 % use, the same time per step at batch 16 or 32).
   The plugin's own `parallel` mode batches the steps into one graph: same outputs (checked
@@ -587,6 +617,51 @@ service `v2inet-cu128`, which also reuses the `motion-prediction/v2x-graph:cu128
   they are in the page cache (HiVT car-only: 29 GB train set; 2.6 steps/s cached, about a
   third of that from the disk, whose random reads give ~32 MB/s), and a run
   reading 84 GB per epoch from the NVMe (V2X-Graph) evicts that cache. The queue caps the
-  memory of V2X-Graph containers (`docker update --memory 16g`; the process needs ~3 GB, the
-  rest is its own file cache), which keeps the other run's cache. Monitor:
-  `memory.stat` under `/sys/fs/cgroup/system.slice/docker-<id>.scope/`.
+  memory of V2X-Graph containers at 16 GB (the process needs ~3 GB, the rest is its own file
+  cache), which keeps the other run's cache. Monitor: `memory.stat` under
+  `/sys/fs/cgroup/system.slice/docker-<id>.scope/`.
+- **Never `docker update` a running GPU container.** The first version of the queue capped
+  memory with `docker update --memory` right after the container started. With the systemd
+  cgroup driver that rewrites the container's cgroup and drops the GPU device permissions
+  the NVIDIA hook had added: a process that already holds the GPU keeps working, every later
+  CUDA start in that container fails (`No supported gpu backend found!`). It stopped the
+  V2X-Graph seed chain on 2026-12-26 (seed 2022 finished, seeds 2023/2024 failed at start,
+  card idle 05:28–12:20). The cap is now set at creation, through a compose override file
+  (`mem_limit`) written by the queue.
+
+## Co-MTP on V2X-Seq-TFD (added 2026-12-26, checklist B4; in progress)
+
+Code: `xiaomiaozhang/Co-MTP` (`8d0937f`, ICRA 2025, arXiv 2502.16589); service `co-mtp`, image
+`motion-prediction/co-mtp:latest` (12.4 GB). No checkpoint released.
+
+- **Its own image, 3090 only.** The authors' stack: Python 3.8, torch 1.10.1+cu113, DGL 0.7.2
+  for CUDA 11.3 (conda package from the `dglteam` channel, with `cudatoolkit=11.3`). A cu128
+  image would need DGL compiled against torch 2.7: DGL's CUDA wheels were served from
+  `data.dgl.ai`, which no longer resolves (2026-12-26), and PyPI has no Linux CUDA builds. The
+  code also needs PyG (`MessagePassing`, `softmax`), `torch_scatter` (`segment_csr`),
+  `torchmetrics` and `tensorboard`, missing from `requirements.txt` (versions of the torch-1.10
+  era in the Dockerfile; `setuptools==59.5.0` because torch 1.10's tensorboard module needs
+  `distutils.version`).
+- **Hard-coded paths**: the merged-map path in `preprocess_road.py` and `preprocess_v2x.py`
+  points at the authors' disks → patch 0001 reads it from `--data_root`. The source files have
+  CRLF line endings: edit with `newline=''` (Python) or the whole file shows up as changed.
+- **Preprocessing writes next to the data** → `extras/prepare_tfd_layout.sh` links the release
+  into a writable tree, `/raid/scratch/comtp_data/V2X-Seq-TFD`, mounted at
+  `./dataset/V2X-Seq-TFD`. Co-MTP's `maps_merge.py` differs from DAIR-V2X-Seq's, so it builds
+  its own merged map.
+- **What its released code evaluates is not the official task.** (1) The ego car's
+  ground-truth future is an input (`--use_planning`, on by default), and so are the
+  ground-truth futures of the other agents, shifted by a fixed 0.2 m and called noise in the
+  code (`--use_other_fut` / `--v2x_prediction`, on by default), in training and evaluation.
+  (2) Each 10 s clip gives 20 samples (current frames 30–49: 3 s history, 5 s future), in
+  training and in validation. (3) It predicts and scores every agent within 50 m of the ego
+  car with a complete track, per agent type, not TFD's single `TARGET_AGENT`. (4) Outputs are
+  at 5 Hz (25 steps).
+- **Official window without changing the model.** The history encoder is built for 16 steps
+  (3 s at 5 Hz plus the current frame: a 16 → 8 → 4 → 2 → 1 pyramid), so it keeps its 3 s
+  history, and the official window is its current frame 49 (history frames 19–49, future
+  50–99), which its preprocessing already produces. Evaluation needs an adapter: the target
+  agent's 6 modes at frame 49, interpolated from 5 Hz to 10 Hz, scored like the other methods.
+  Still to do: that adapter, single-GPU training (it defaults to 4-GPU DDP: `--ddp_mode`,
+  `--gpu_number`; the published batch then needs accumulation), seeds and
+  `last.ckpt`, and the two variants (with and without the ground-truth future inputs).

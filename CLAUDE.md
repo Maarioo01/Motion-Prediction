@@ -53,7 +53,7 @@ Active (keep in `setup.sh` + `docker-compose.yml`):
 | V2X-Graph (+ `v2x-graph-cu128`) | First V2X baseline; official checkpoints reproduced on TFD and V2X-Traj (`docs/RESULTS.md`). |
 | HiVT (`hivt-cu128`) | DAIR-V2X-Seq `projects/HiVT_plugin`; official checkpoints reproduced (C1). Reuses the v2x-graph cu128 image. |
 | V2INet (`v2inet-cu128`) | `V2I_trajectory_prediction` (B3); no checkpoint released, so the retrain is the reproduction. Same image. |
-| *to add:* Co-MTP | The remaining V2X baseline for paper 1 (checklist B4). |
+| Co-MTP (`co-mtp`, being added) | The remaining V2X baseline (B4). Own image, the authors' torch 1.10 + DGL stack, 3090 only (no cu128: DGL's CUDA wheels are gone). Its released code feeds ground-truth futures; we run it on the official window with and without them (Mario, 2026-12-26). |
 
 Archived (moved to `docker/_archive/<Name>/`, removed from `setup.sh` and
 `docker-compose.yml`; do not build or run them unless Mario asks):

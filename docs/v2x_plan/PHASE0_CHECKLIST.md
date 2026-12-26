@@ -66,6 +66,13 @@ source of *why*; this file is the source of *what is done*.
       4 × RTX 4090. Under our protocol only its history fusion is admissible, on the official
       window (1 window per clip, about 20× cheaper). Decision for Mario: cite only, or retrain
       that variant.*
+      *2026-12-26: Mario: retrain it on the official window, with and without the
+      ground-truth future inputs. Image built (`co-mtp`, authors' stack, 3090 only: no cu128
+      because DGL's CUDA wheels are gone), patch 0001 (hard-coded map paths), writable layout
+      in `/raid/scratch/comtp_data`, its own preprocessing queued (CPU). It also scores every
+      agent within 50 m of the ego car, not the target agent. Plan: keep its 3 s history and use
+      current frame 49 (the official window, no model change); evaluation adapter still to
+      write (BUILD_GOTCHAS "Co-MTP").*
 - [x] **B5. HiVT** baseline (`ZikangZhou/HiVT`) — check whether V2X-Seq's own baseline code
       already provides it before adding a separate service.
       *2026-11-10: it does — `AIR-THU/DAIR-V2X-Seq` `projects/HiVT_plugin` (PP-VIC eval
@@ -101,6 +108,10 @@ source of *why*; this file is the source of *what is done*.
       0.71 / 1.13 / 0.10); the released ego checkpoint does not (0.96 / 1.70 / 0.20 vs
       0.90 / 1.56 / 0.17; it predates the released code) → retrain ego there.*
 - [ ] **C3.** Record for every run: upstream commit hash, config, seed, split, number.
+      *2026-12-26: V2X-Graph V2I retrained from scratch (released code, protocol, seed 2022)
+      ends at 1.61 / 2.96 / 0.43 vs published 1.05 / 1.79 / 0.25 although data, settings and the
+      training step check out (BUILD_GOTCHAS "V2X-Graph"); diagnostics running. HiVT offline
+      added to the plan (Mario, 2026-12-26): pretraining data processed, seed 2022 queued.*
       *2026-11-12: ledger started in [`docs/RESULTS.md`](../RESULTS.md) (ongoing).*
       *2026-12-25: first benchmark row under the protocol: HiVT online, 3 seeds, last
       checkpoint, 1.264 ± 0.012 / 2.350 ± 0.034 / 0.357 ± 0.006 (official checkpoint

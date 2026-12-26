@@ -22,6 +22,8 @@ declare -A REPOS=(
   ["DAIR-V2X-Seq"]="https://github.com/AIR-THU/DAIR-V2X-Seq.git"
   # V2INet (checklist B3). No image of its own either: runs in the v2x-graph cu128 image.
   ["V2I_trajectory_prediction"]="https://github.com/xichennn/V2I_trajectory_prediction.git"
+  # Co-MTP (checklist B4), commit 8d0937f. Own image, the authors' stack (3090 only).
+  ["Co-MTP"]="https://github.com/xiaomiaozhang/Co-MTP.git"
 )
 
 # Planned repos, cloned only with --all (empty right now).
@@ -68,7 +70,7 @@ apply_patches() {
     #   echo "[setup] applying docker/<Name>/patches (... - see BUILD_GOTCHAS.md)"
     #   cp "docker/<Name>/patches/<file>" "repos/<Name>/<path>/<file>"
     #   ;;
-    V2X-Graph|DAIR-V2X-Seq|V2I_trajectory_prediction)
+    V2X-Graph|DAIR-V2X-Seq|V2I_trajectory_prediction|Co-MTP)
       # Unified diffs against the pinned upstream commit; idempotent (skips if already applied).
       # V2X-Graph 0001 / DAIR-V2X-Seq 0001: TemporalData.__inc__ uses the PyG 1.x signature,
       #   but the images ship PyG 2.6.1, whose batching passes an extra 'store' arg -> every
